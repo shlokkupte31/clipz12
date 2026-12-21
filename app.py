@@ -18,7 +18,41 @@ def run(cmd):
         raise RuntimeError((p.stderr or p.stdout)[-4000:])
     return p.stdout
 
+
 def download_video(url: str, dest: Path):
+    if not url.startswith(("https://", "http://")):
+        raise ValueError("Invalid video URL")
+
+    import yt_dlp
+
+    with tempfile.TemporaryDirectory(dir=str(dest.parent)) as temp_dir:
+        opts = {
+            "format": "bv*+ba/b",
+            "outtmpl": os.path.join(temp_dir, "source.%(ext)s"),
+            "merge_output_format": "mp4",
+            "noplaylist": True,
+            "quiet": True,
+            "postprocessors": [{
+                "key": "FFmpegVideoRemuxer",
+                "preferedformat": "mp4"
+            }]
+        }
+
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+
+        files = [
+            f for f in Path(temp_dir).glob("source.*")
+            if f.is_file() and f.suffix not in (
+                ".json", ".part", ".jpg", ".webp"
+            )
+        ]
+
+        if not files:
+            raise ValueError("Video download failed")
+
+        shutil.move(str(files[0]), str(dest))
+
     # Only allow public HTTP(S) URLs. Production deployments should add host allowlists
     # or a trusted object-storage signed URL policy to mitigate SSRF.
     if not url.startswith(("https://", "http://")):
